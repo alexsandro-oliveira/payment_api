@@ -1,7 +1,15 @@
+import os
 from flask import Flask, jsonify
+from repository.database import db
+from dotenv import load_dotenv
 
+load_dotenv()
 
 app = Flask(__name__)
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
+
+db.init_app(app)
 
 @app.route('/payments/pix', methods=['POST'])
 def create_pix_payment():
