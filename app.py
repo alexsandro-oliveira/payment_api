@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from db_models.payment import Payment
 from datetime import datetime, timedelta
 from payments.pix import Pix
+from flask_socketio import SocketIO
 
 load_dotenv()
 
@@ -13,6 +14,7 @@ app.config['SECRET_KEY'] = os.getenv('SECRET_KEY')
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///database.db'
 
 db.init_app(app)
+socketio = SocketIO(app)
 
 @app.route('/payments/pix', methods=['POST'])
 def create_pix_payment():
@@ -38,7 +40,23 @@ def get_image(file_name):
 
 @app.route('/payments/pix/confirmation', methods=['POST'])
 def confirm_pix_payment():
-    return jsonify({"message": "Pix payment confirmed"})
+    data = request.get_json()
+
+    if 'bank_payment_id' not in data and 'value' not in data:
+        return jsonify({"error": "Invalid payment data"}), 400
+
+    payment = Payment.query.filter_by(bank_payment_id=data['bank_payment_id']).first()
+    
+    if not payment or payment.paid:
+        return jsonify({"error": "Payment not found"}), 404
+
+    if data.get('value') != payment.value:
+        return jsonify({"error": "Invalid payment data"}), 400
+    
+    payment.paid = True
+    db.session.commit()
+    
+    return jsonify({"message": "The payment has been confirmed"})
 
 # Pagina para mostrar o pagamento por Pix
 @app.route('/payments/pix/<int:payment_id>', methods=['GET'])
@@ -53,6 +71,10 @@ def payment_pix_page(payment_id):
                             host='http://127.0.0.1:5000', 
                             qr_code=payment.qr_code)
 
+# websockets
+@socketio.on('connect')
+def handle_connect():
+    print('Client connected')
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    socketio.run(app, debug=True)
